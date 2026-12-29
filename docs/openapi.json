@@ -1,0 +1,4666 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Washloka API",
+    "version": "0.1.0",
+    "description": "API bersama untuk Washloka Business, portal web pemilik, dan layanan pelanggan.\n\n## Mulai dari sini\n\n1. Daftar atau masuk melalui Authentication. Salin `accessToken` dari respons.\n\n2. Untuk endpoint privat, gunakan Bearer Authentication dengan token tersebut (tanpa awalan Bearer pada kolom token).\n\n3. Panggil GET /v1/me untuk mendapatkan ID usaha dan role. Gunakan ID asli dari respons, bukan UUID contoh di dokumentasi.\n\n4. Buat layanan, lalu buat pesanan kasir atau online. Gunakan UUID permintaan baru untuk setiap pesanan baru; gunakan kembali UUID yang sama saat retry.\n\n## Aturan bisnis\n\n- Pemilik (owner) mengelola profil, layanan, tim, dan ringkasan nilai pesanan. Karyawan (staff) menangani kasir dan perubahan status.\n\n- Semua nominal dalam rupiah bulat. Server menghitung harga dari katalog saat transaksi dibuat.\n\n- Status pesanan: pending → received → processing → ready → completed; pending atau received hanya boleh dibatalkan jika belum dibayar.\n\n- Pembayaran terpisah: unpaid, partial, paid. paidAmount adalah jumlah kumulatif, bukan nominal tambahan.\n\n## Development\nGunakan data sintetis saja. Login demo lokal: owner@demo.washloka.local atau staff@demo.washloka.local, password WashlokaDemo2026! (jika seed demo aktif). Token dan ID contoh adalah placeholder. Jangan masukkan kredensial produksi.\n\nPemesanan online aktif pada environment ini."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Local development"
+    }
+  ],
+  "tags": [
+    {
+      "name": "System",
+      "description": "Informasi versi dan status API."
+    },
+    {
+      "name": "Authentication",
+      "description": "Registrasi, sesi, login, dan profil akun."
+    },
+    {
+      "name": "Business",
+      "description": "Onboarding dan profil usaha."
+    },
+    {
+      "name": "Services",
+      "description": "Daftar layanan dan harga."
+    },
+    {
+      "name": "Orders & POS",
+      "description": "Kasir, pesanan, status, dan pembayaran."
+    },
+    {
+      "name": "Dashboard",
+      "description": "Ringkasan operasional usaha."
+    },
+    {
+      "name": "Team",
+      "description": "Karyawan dan kode undangan."
+    },
+    {
+      "name": "Public & Customer",
+      "description": "Profil usaha publik, pemesanan, dan tracking pelanggan."
+    }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "operationId": "getApiInfo",
+        "summary": "Informasi API",
+        "description": "Lihat nama, versi, dan endpoint kesehatan API.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInfo"
+                },
+                "example": {
+                  "name": "Washloka API",
+                  "version": "0.1.0",
+                  "health": "/health",
+                  "docs": "/docs",
+                  "openapi": "/openapi.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "operationId": "getHealth",
+        "summary": "Periksa kesehatan",
+        "description": "Memeriksa apakah API merespons. Tidak menjamin koneksi database production tersedia.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "example": {
+                  "ok": true,
+                  "mode": "development",
+                  "version": "0.1.0"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/register": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "register",
+        "summary": "Daftar akun",
+        "description": "Daftar menggunakan email dan password. Production dapat meminta verifikasi email; ketika needsVerification true, session bernilai null.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              },
+              "example": {
+                "name": "Pengguna Demo",
+                "email": "demo@example.com",
+                "password": "ContohPassword123!"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Data dibuat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterResponse"
+                },
+                "example": {
+                  "session": {
+                    "accessToken": "ACCESS_TOKEN_CONTOH",
+                    "refreshToken": "REFRESH_TOKEN_CONTOH",
+                    "expiresIn": 3600,
+                    "user": {
+                      "id": "55555555-5555-4555-8555-555555555555",
+                      "name": "Pengguna Demo",
+                      "email": "demo@example.com"
+                    }
+                  },
+                  "needsVerification": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "JSON tidak valid."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflik dengan data atau status saat ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Konflik dengan data atau status saat ini."
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request terlalu besar (maksimum 32 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Request terlalu besar (maksimum 32 KiB)."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Terlalu banyak permintaan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Terlalu banyak permintaan."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/login": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "login",
+        "summary": "Masuk",
+        "description": "Mendapat accessToken dan refreshToken untuk mengakses endpoint privat.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              },
+              "example": {
+                "email": "owner@demo.washloka.local",
+                "password": "WashlokaDemo2026!"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                },
+                "example": {
+                  "accessToken": "ACCESS_TOKEN_CONTOH",
+                  "refreshToken": "REFRESH_TOKEN_CONTOH",
+                  "expiresIn": 3600,
+                  "user": {
+                    "id": "55555555-5555-4555-8555-555555555555",
+                    "name": "Pengguna Demo",
+                    "email": "demo@example.com"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "JSON tidak valid."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi atau kredensial tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Sesi atau kredensial tidak valid."
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request terlalu besar (maksimum 32 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Request terlalu besar (maksimum 32 KiB)."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Terlalu banyak permintaan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Terlalu banyak permintaan."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/refresh": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "refreshSession",
+        "summary": "Perbarui sesi",
+        "description": "Gunakan refreshToken yang valid. Simpan token baru yang dikembalikan, jangan terus memakai token lama.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              },
+              "example": {
+                "refreshToken": "REFRESH_TOKEN_CONTOH"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                },
+                "example": {
+                  "accessToken": "ACCESS_TOKEN_CONTOH",
+                  "refreshToken": "REFRESH_TOKEN_CONTOH",
+                  "expiresIn": 3600,
+                  "user": {
+                    "id": "55555555-5555-4555-8555-555555555555",
+                    "name": "Pengguna Demo",
+                    "email": "demo@example.com"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "JSON tidak valid."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi atau kredensial tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Sesi atau kredensial tidak valid."
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request terlalu besar (maksimum 32 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Request terlalu besar (maksimum 32 KiB)."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Terlalu banyak permintaan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Terlalu banyak permintaan."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "logout",
+        "summary": "Keluar",
+        "description": "Mengakhiri sesi pengguna. Token dikirim melalui header Authorization.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                },
+                "example": {
+                  "ok": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi atau kredensial tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Sesi atau kredensial tidak valid."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Terlalu banyak permintaan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Terlalu banyak permintaan."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "getMe",
+        "summary": "Profil akun dan usaha",
+        "description": "Mengembalikan pengguna dan daftar membership usaha. Membership kosong jika belum membuat atau bergabung dengan usaha.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                },
+                "example": {
+                  "user": {
+                    "id": "55555555-5555-4555-8555-555555555555",
+                    "name": "Pengguna Demo",
+                    "email": "demo@example.com"
+                  },
+                  "memberships": [
+                    {
+                      "business": {
+                        "id": "11111111-1111-4111-8111-111111111111",
+                        "name": "Contoh Laundry",
+                        "category": "laundry",
+                        "slug": "contoh-laundry-111111",
+                        "phone": "081234567890",
+                        "address": "Jl. Contoh No. 1",
+                        "city": "Bogor",
+                        "logoUrl": null,
+                        "plan": "free",
+                        "createdAt": "2026-01-15T08:00:00.000Z"
+                      },
+                      "role": "owner"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi atau kredensial tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Sesi atau kredensial tidak valid."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/businesses": {
+      "post": {
+        "tags": [
+          "Business"
+        ],
+        "operationId": "createBusiness",
+        "summary": "Daftarkan usaha",
+        "description": "Membuat usaha dan menjadikan akun sebagai owner. Satu akun hanya dapat menjadi anggota satu usaha pada versi ini. Logo opsional berupa URL HTTPS.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessRequest"
+              },
+              "example": {
+                "name": "Contoh Laundry",
+                "category": "laundry",
+                "phone": "081234567890",
+                "address": "Jl. Contoh No. 1",
+                "city": "Bogor",
+                "logoUrl": null
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Data dibuat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Membership"
+                },
+                "example": {
+                  "business": {
+                    "id": "11111111-1111-4111-8111-111111111111",
+                    "name": "Contoh Laundry",
+                    "category": "laundry",
+                    "slug": "contoh-laundry-111111",
+                    "phone": "081234567890",
+                    "address": "Jl. Contoh No. 1",
+                    "city": "Bogor",
+                    "logoUrl": null,
+                    "plan": "free",
+                    "createdAt": "2026-01-15T08:00:00.000Z"
+                  },
+                  "role": "owner"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "JSON tidak valid."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi atau kredensial tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Sesi atau kredensial tidak valid."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflik dengan data atau status saat ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Konflik dengan data atau status saat ini."
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request terlalu besar (maksimum 32 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Request terlalu besar (maksimum 32 KiB)."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/businesses/{id}": {
+      "patch": {
+        "tags": [
+          "Business"
+        ],
+        "operationId": "updateBusiness",
+        "summary": "Ubah profil usaha",
+        "description": "Khusus owner. Semua field opsional; kategori tidak dapat diubah lewat endpoint ini. logoUrl harus HTTPS atau null.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID usaha dari GET /v1/me.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "11111111-1111-4111-8111-111111111111"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessUpdate"
+              },
+              "example": {
+                "name": "Contoh Laundry Baru",
+                "address": "Jl. Contoh No. 2"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Business"
+                },
+                "example": {
+                  "id": "11111111-1111-4111-8111-111111111111",
+                  "name": "Contoh Laundry Baru",
+                  "category": "laundry",
+                  "slug": "contoh-laundry-111111",
+                  "phone": "081234567890",
+                  "address": "Jl. Contoh No. 2",
+                  "city": "Bogor",
+                  "logoUrl": null,
+                  "plan": "free",
+                  "createdAt": "2026-01-15T08:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "JSON tidak valid."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi atau kredensial tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Sesi atau kredensial tidak valid."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tidak memiliki izin mengakses usaha atau tindakan ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Tidak memiliki izin mengakses usaha atau tindakan ini."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Data tidak ditemukan."
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request terlalu besar (maksimum 32 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Request terlalu besar (maksimum 32 KiB)."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/businesses/{id}/services": {
+      "get": {
+        "tags": [
+          "Services"
+        ],
+        "operationId": "listServices",
+        "summary": "Daftar layanan",
+        "description": "Owner atau staff dapat melihat layanan aktif dan nonaktif.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID usaha dari GET /v1/me.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "11111111-1111-4111-8111-111111111111"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Service"
+                  }
+                },
+                "example": [
+                  {
+                    "id": "22222222-2222-4222-8222-222222222222",
+                    "businessId": "11111111-1111-4111-8111-111111111111",
+                    "name": "Cuci kiloan",
+                    "unit": "kg",
+                    "price": 8000,
+                    "active": true
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi atau kredensial tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Sesi atau kredensial tidak valid."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tidak memiliki izin mengakses usaha atau tindakan ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Tidak memiliki izin mengakses usaha atau tindakan ini."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Data tidak ditemukan."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Services"
+        ],
+        "operationId": "createService",
+        "summary": "Tambah layanan",
+        "description": "Khusus owner. Harga merupakan rupiah per satuan layanan (kg, item, vehicle, visit).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID usaha dari GET /v1/me.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "11111111-1111-4111-8111-111111111111"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceRequest"
+              },
+              "example": {
+                "name": "Cuci kiloan",
+                "unit": "kg",
+                "price": 8000
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Data dibuat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Service"
+                },
+                "example": {
+                  "id": "22222222-2222-4222-8222-222222222222",
+                  "businessId": "11111111-1111-4111-8111-111111111111",
+                  "name": "Cuci kiloan",
+                  "unit": "kg",
+                  "price": 8000,
+                  "active": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "JSON tidak valid."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi atau kredensial tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Sesi atau kredensial tidak valid."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tidak memiliki izin mengakses usaha atau tindakan ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Tidak memiliki izin mengakses usaha atau tindakan ini."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Data tidak ditemukan."
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request terlalu besar (maksimum 32 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Request terlalu besar (maksimum 32 KiB)."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/businesses/{id}/services/{serviceId}": {
+      "patch": {
+        "tags": [
+          "Services"
+        ],
+        "operationId": "updateService",
+        "summary": "Ubah layanan",
+        "description": "Khusus owner. Ubah harga, nama, satuan, atau status aktif. Harga pesanan yang sudah dibuat tidak berubah.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID usaha dari GET /v1/me.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "11111111-1111-4111-8111-111111111111"
+          },
+          {
+            "name": "serviceId",
+            "in": "path",
+            "required": true,
+            "description": "ID layanan dari daftar layanan.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "22222222-2222-4222-8222-222222222222"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceUpdate"
+              },
+              "example": {
+                "price": 9000,
+                "active": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Service"
+                },
+                "example": {
+                  "id": "22222222-2222-4222-8222-222222222222",
+                  "businessId": "11111111-1111-4111-8111-111111111111",
+                  "name": "Cuci kiloan",
+                  "unit": "kg",
+                  "price": 9000,
+                  "active": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "JSON tidak valid."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi atau kredensial tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Sesi atau kredensial tidak valid."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tidak memiliki izin mengakses usaha atau tindakan ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Tidak memiliki izin mengakses usaha atau tindakan ini."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Data tidak ditemukan."
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request terlalu besar (maksimum 32 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Request terlalu besar (maksimum 32 KiB)."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/businesses/{id}/orders": {
+      "get": {
+        "tags": [
+          "Orders & POS"
+        ],
+        "operationId": "listOrders",
+        "summary": "Daftar pesanan",
+        "description": "Maksimal 200 pesanan terbaru, termasuk pesanan kasir dan online. Owner atau staff.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID usaha dari GET /v1/me.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "11111111-1111-4111-8111-111111111111"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Order"
+                  }
+                },
+                "example": [
+                  {
+                    "id": "33333333-3333-4333-8333-333333333333",
+                    "businessId": "11111111-1111-4111-8111-111111111111",
+                    "code": "WL-33333333",
+                    "customerName": "Pelanggan Demo",
+                    "customerPhone": "081234567899",
+                    "source": "pos",
+                    "status": "received",
+                    "paymentStatus": "partial",
+                    "paidAmount": 10000,
+                    "total": 20000,
+                    "items": [
+                      {
+                        "serviceId": "22222222-2222-4222-8222-222222222222",
+                        "name": "Cuci kiloan",
+                        "unit": "kg",
+                        "quantity": 2.5,
+                        "unitPrice": 8000,
+                        "subtotal": 20000
+                      }
+                    ],
+                    "note": "",
+                    "createdAt": "2026-01-15T08:00:00.000Z",
+                    "updatedAt": "2026-01-15T08:00:00.000Z"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi atau kredensial tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Sesi atau kredensial tidak valid."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tidak memiliki izin mengakses usaha atau tindakan ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Tidak memiliki izin mengakses usaha atau tindakan ini."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Data tidak ditemukan."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Orders & POS"
+        ],
+        "operationId": "createPosOrder",
+        "summary": "Buat pesanan kasir",
+        "description": "Status awal received. Harga dihitung server. Maksimal 3 desimal untuk kg; satuan lain harus bilangan bulat. Gunakan clientRequestId baru untuk pesanan baru, sama untuk retry. paidAmount tidak boleh melebihi total.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID usaha dari GET /v1/me.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "11111111-1111-4111-8111-111111111111"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderRequest"
+              },
+              "example": {
+                "customerName": "Pelanggan Demo",
+                "customerPhone": "081234567899",
+                "items": [
+                  {
+                    "serviceId": "22222222-2222-4222-8222-222222222222",
+                    "quantity": 2.5
+                  }
+                ],
+                "paidAmount": 10000,
+                "note": "",
+                "clientRequestId": "44444444-4444-4444-8444-444444444444"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Data dibuat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                },
+                "example": {
+                  "id": "33333333-3333-4333-8333-333333333333",
+                  "businessId": "11111111-1111-4111-8111-111111111111",
+                  "code": "WL-33333333",
+                  "customerName": "Pelanggan Demo",
+                  "customerPhone": "081234567899",
+                  "source": "pos",
+                  "status": "received",
+                  "paymentStatus": "partial",
+                  "paidAmount": 10000,
+                  "total": 20000,
+                  "items": [
+                    {
+                      "serviceId": "22222222-2222-4222-8222-222222222222",
+                      "name": "Cuci kiloan",
+                      "unit": "kg",
+                      "quantity": 2.5,
+                      "unitPrice": 8000,
+                      "subtotal": 20000
+                    }
+                  ],
+                  "note": "",
+                  "createdAt": "2026-01-15T08:00:00.000Z",
+                  "updatedAt": "2026-01-15T08:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "JSON tidak valid."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi atau kredensial tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Sesi atau kredensial tidak valid."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tidak memiliki izin mengakses usaha atau tindakan ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Tidak memiliki izin mengakses usaha atau tindakan ini."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Data tidak ditemukan."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflik dengan data atau status saat ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Konflik dengan data atau status saat ini."
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request terlalu besar (maksimum 32 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Request terlalu besar (maksimum 32 KiB)."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/businesses/{id}/orders/{orderId}/status": {
+      "patch": {
+        "tags": [
+          "Orders & POS"
+        ],
+        "operationId": "updateOrderStatus",
+        "summary": "Ubah status pesanan",
+        "description": "Urutan: pending → received → processing → ready → completed. Pembatalan hanya untuk pesanan pending/received yang belum dibayar. Owner atau staff.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID usaha dari GET /v1/me.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "11111111-1111-4111-8111-111111111111"
+          },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "description": "ID pesanan dari daftar pesanan.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "33333333-3333-4333-8333-333333333333"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusUpdate"
+              },
+              "example": {
+                "status": "processing"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                },
+                "example": {
+                  "id": "33333333-3333-4333-8333-333333333333",
+                  "businessId": "11111111-1111-4111-8111-111111111111",
+                  "code": "WL-33333333",
+                  "customerName": "Pelanggan Demo",
+                  "customerPhone": "081234567899",
+                  "source": "pos",
+                  "status": "processing",
+                  "paymentStatus": "partial",
+                  "paidAmount": 10000,
+                  "total": 20000,
+                  "items": [
+                    {
+                      "serviceId": "22222222-2222-4222-8222-222222222222",
+                      "name": "Cuci kiloan",
+                      "unit": "kg",
+                      "quantity": 2.5,
+                      "unitPrice": 8000,
+                      "subtotal": 20000
+                    }
+                  ],
+                  "note": "",
+                  "createdAt": "2026-01-15T08:00:00.000Z",
+                  "updatedAt": "2026-01-15T08:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "JSON tidak valid."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi atau kredensial tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Sesi atau kredensial tidak valid."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tidak memiliki izin mengakses usaha atau tindakan ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Tidak memiliki izin mengakses usaha atau tindakan ini."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Data tidak ditemukan."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflik dengan data atau status saat ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Konflik dengan data atau status saat ini."
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request terlalu besar (maksimum 32 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Request terlalu besar (maksimum 32 KiB)."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/businesses/{id}/orders/{orderId}/payment": {
+      "patch": {
+        "tags": [
+          "Orders & POS"
+        ],
+        "operationId": "updatePayment",
+        "summary": "Catat pembayaran",
+        "description": "paidAmount adalah total kumulatif yang sudah dibayar dalam rupiah, bukan penambahan pembayaran. Tidak boleh turun atau melebihi total; refund belum didukung.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID usaha dari GET /v1/me.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "11111111-1111-4111-8111-111111111111"
+          },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "description": "ID pesanan dari daftar pesanan.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "33333333-3333-4333-8333-333333333333"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentUpdate"
+              },
+              "example": {
+                "paidAmount": 20000
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                },
+                "example": {
+                  "id": "33333333-3333-4333-8333-333333333333",
+                  "businessId": "11111111-1111-4111-8111-111111111111",
+                  "code": "WL-33333333",
+                  "customerName": "Pelanggan Demo",
+                  "customerPhone": "081234567899",
+                  "source": "pos",
+                  "status": "received",
+                  "paymentStatus": "paid",
+                  "paidAmount": 20000,
+                  "total": 20000,
+                  "items": [
+                    {
+                      "serviceId": "22222222-2222-4222-8222-222222222222",
+                      "name": "Cuci kiloan",
+                      "unit": "kg",
+                      "quantity": 2.5,
+                      "unitPrice": 8000,
+                      "subtotal": 20000
+                    }
+                  ],
+                  "note": "",
+                  "createdAt": "2026-01-15T08:00:00.000Z",
+                  "updatedAt": "2026-01-15T08:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "JSON tidak valid."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi atau kredensial tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Sesi atau kredensial tidak valid."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tidak memiliki izin mengakses usaha atau tindakan ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Tidak memiliki izin mengakses usaha atau tindakan ini."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Data tidak ditemukan."
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request terlalu besar (maksimum 32 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Request terlalu besar (maksimum 32 KiB)."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/businesses/{id}/summary": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "operationId": "getDashboard",
+        "summary": "Ringkasan operasional",
+        "description": "Ringkasan pesanan menggunakan zona waktu Asia/Jakarta. onlineCount adalah pesanan pending, bukan seluruh pesanan dari kanal online. todayOrderValue adalah nilai pesanan, bukan kas diterima, dan bernilai null untuk staff.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID usaha dari GET /v1/me.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "11111111-1111-4111-8111-111111111111"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Summary"
+                },
+                "example": {
+                  "orderCount": 8,
+                  "activeCount": 5,
+                  "onlineCount": 2,
+                  "todayCount": 4,
+                  "todayOrderValue": 120000,
+                  "readyCount": 1
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi atau kredensial tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Sesi atau kredensial tidak valid."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tidak memiliki izin mengakses usaha atau tindakan ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Tidak memiliki izin mengakses usaha atau tindakan ini."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Data tidak ditemukan."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/businesses/{id}/team": {
+      "get": {
+        "tags": [
+          "Team"
+        ],
+        "operationId": "listTeam",
+        "summary": "Daftar anggota tim",
+        "description": "Khusus owner. Lihat anggota, email, nama, dan role.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID usaha dari GET /v1/me.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "11111111-1111-4111-8111-111111111111"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TeamMember"
+                  }
+                },
+                "example": [
+                  {
+                    "id": "55555555-5555-4555-8555-555555555555",
+                    "name": "Pengguna Demo",
+                    "email": "demo@example.com",
+                    "role": "owner"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi atau kredensial tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Sesi atau kredensial tidak valid."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tidak memiliki izin mengakses usaha atau tindakan ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Tidak memiliki izin mengakses usaha atau tindakan ini."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Data tidak ditemukan."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/businesses/{id}/team/invite": {
+      "post": {
+        "tags": [
+          "Team"
+        ],
+        "operationId": "inviteStaff",
+        "summary": "Undang karyawan",
+        "description": "Khusus owner. Kode sekali pakai berlaku 24 jam. Paket Free mengizinkan satu staff, Business sampai lima staff; billing belum tersedia.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID usaha dari GET /v1/me.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "11111111-1111-4111-8111-111111111111"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteRequest"
+              },
+              "example": {
+                "name": "Karyawan Demo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Data dibuat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invite"
+                },
+                "example": {
+                  "code": "contoh-kode-undangan-tidak-aktif",
+                  "expiresAt": "2026-01-16T08:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "JSON tidak valid."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi atau kredensial tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Sesi atau kredensial tidak valid."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tidak memiliki izin mengakses usaha atau tindakan ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Tidak memiliki izin mengakses usaha atau tindakan ini."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Data tidak ditemukan."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflik dengan data atau status saat ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Konflik dengan data atau status saat ini."
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request terlalu besar (maksimum 32 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Request terlalu besar (maksimum 32 KiB)."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/team/join": {
+      "post": {
+        "tags": [
+          "Team"
+        ],
+        "operationId": "joinTeam",
+        "summary": "Gabung sebagai karyawan",
+        "description": "Akun yang belum tergabung dengan usaha menggunakan kode undangan valid.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinRequest"
+              },
+              "example": {
+                "code": "contoh-kode-undangan-tidak-aktif"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Membership"
+                },
+                "example": {
+                  "business": {
+                    "id": "11111111-1111-4111-8111-111111111111",
+                    "name": "Contoh Laundry",
+                    "category": "laundry",
+                    "slug": "contoh-laundry-111111",
+                    "phone": "081234567890",
+                    "address": "Jl. Contoh No. 1",
+                    "city": "Bogor",
+                    "logoUrl": null,
+                    "plan": "free",
+                    "createdAt": "2026-01-15T08:00:00.000Z"
+                  },
+                  "role": "staff"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "JSON tidak valid."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesi atau kredensial tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Sesi atau kredensial tidak valid."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Data tidak ditemukan."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflik dengan data atau status saat ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Konflik dengan data atau status saat ini."
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request terlalu besar (maksimum 32 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Request terlalu besar (maksimum 32 KiB)."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/public/businesses/{slug}": {
+      "get": {
+        "tags": [
+          "Public & Customer"
+        ],
+        "operationId": "getPublicBusiness",
+        "summary": "Profil usaha publik",
+        "description": "Tanpa login. Profil dasar usaha dan layanan aktif, tanpa data tim atau ringkasan internal.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "description": "Slug profil publik usaha.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{3,100}$"
+            },
+            "example": "contoh-laundry-111111"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProfile"
+                },
+                "example": {
+                  "business": {
+                    "id": "11111111-1111-4111-8111-111111111111",
+                    "name": "Contoh Laundry",
+                    "category": "laundry",
+                    "slug": "contoh-laundry-111111",
+                    "phone": "081234567890",
+                    "address": "Jl. Contoh No. 1",
+                    "city": "Bogor",
+                    "logoUrl": null
+                  },
+                  "services": [
+                    {
+                      "id": "22222222-2222-4222-8222-222222222222",
+                      "businessId": "11111111-1111-4111-8111-111111111111",
+                      "name": "Cuci kiloan",
+                      "unit": "kg",
+                      "price": 8000,
+                      "active": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Data tidak ditemukan."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/public/businesses/{slug}/orders": {
+      "post": {
+        "tags": [
+          "Public & Customer"
+        ],
+        "operationId": "createOnlineOrder",
+        "summary": "Buat pesanan online",
+        "description": "Tanpa login. Status awal pending dan belum dibayar. Harga dihitung server; nomor telepon pelanggan wajib. Simpan trackingToken dari respons. Endpoint production dapat dinonaktifkan dengan PUBLIC_ORDERS_ENABLED.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "description": "Slug profil publik usaha.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{3,100}$"
+            },
+            "example": "contoh-laundry-111111"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicOrderRequest"
+              },
+              "example": {
+                "customerName": "Pelanggan Demo",
+                "customerPhone": "081234567899",
+                "items": [
+                  {
+                    "serviceId": "22222222-2222-4222-8222-222222222222",
+                    "quantity": 2.5
+                  }
+                ],
+                "note": "",
+                "clientRequestId": "44444444-4444-4444-8444-444444444444"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Data dibuat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicOrder"
+                },
+                "example": {
+                  "code": "WL-33333333",
+                  "total": 20000,
+                  "status": "pending",
+                  "trackingToken": "contoh-token-tracking-tidak-aktif-12345"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON tidak valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "JSON tidak valid."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Data tidak ditemukan."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflik dengan data atau status saat ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Konflik dengan data atau status saat ini."
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request terlalu besar (maksimum 32 KiB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Request terlalu besar (maksimum 32 KiB)."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Terlalu banyak permintaan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Terlalu banyak permintaan."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/public/track/{token}": {
+      "get": {
+        "tags": [
+          "Public & Customer"
+        ],
+        "operationId": "trackOrder",
+        "summary": "Lacak pesanan",
+        "description": "Lihat status pesanan dan pembayaran menggunakan token tracking. Tidak mengembalikan nama atau nomor telepon pelanggan.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "description": "Token tracking yang dikembalikan saat membuat pesanan online. Jangan dibagikan ke pihak lain.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{32,128}$"
+            },
+            "example": "contoh-token-tracking-tidak-aktif-12345"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tracking"
+                },
+                "example": {
+                  "code": "WL-33333333",
+                  "status": "processing",
+                  "total": 20000,
+                  "paymentStatus": "unpaid",
+                  "businessName": "Contoh Laundry",
+                  "updatedAt": "2026-01-15T08:00:00.000Z"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Data tidak ditemukan."
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data tidak memenuhi validasi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Periksa data yang dimasukkan.",
+                  "fields": [
+                    {
+                      "field": "name",
+                      "message": "Nilai tidak valid"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Gangguan server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Gangguan server."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Layanan sementara tidak tersedia atau pemesanan online belum dibuka."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Masukkan accessToken dari login. Gunakan token demo hanya di environment development."
+      }
+    },
+    "schemas": {
+      "ApiInfo": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "health": {
+            "type": "string"
+          },
+          "docs": {
+            "type": "string"
+          },
+          "openapi": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "health"
+        ],
+        "additionalProperties": true
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "development",
+              "production"
+            ]
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "mode",
+          "version"
+        ],
+        "additionalProperties": true
+      },
+      "Ok": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": true
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "field",
+                "message"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": true
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "name"
+        ],
+        "additionalProperties": true
+      },
+      "LoginRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "additionalProperties": true
+      },
+      "RefreshRequest": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "refreshToken"
+        ],
+        "additionalProperties": true
+      },
+      "RegisterResponse": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "object",
+            "properties": {
+              "accessToken": {
+                "type": "string"
+              },
+              "refreshToken": {
+                "type": "string"
+              },
+              "expiresIn": {
+                "type": "integer"
+              },
+              "user": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "email",
+                  "name"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "accessToken",
+              "refreshToken",
+              "expiresIn",
+              "user"
+            ],
+            "additionalProperties": true,
+            "nullable": true
+          },
+          "needsVerification": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session",
+          "needsVerification"
+        ],
+        "additionalProperties": true
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "refreshToken": {
+            "type": "string"
+          },
+          "expiresIn": {
+            "type": "integer"
+          },
+          "user": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "email": {
+                "type": "string",
+                "format": "email"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "email",
+              "name"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "accessToken",
+          "refreshToken",
+          "expiresIn",
+          "user"
+        ],
+        "additionalProperties": true
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name"
+        ],
+        "additionalProperties": true
+      },
+      "Me": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "email": {
+                "type": "string",
+                "format": "email"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "email",
+              "name"
+            ],
+            "additionalProperties": true
+          },
+          "memberships": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "business": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "category": {
+                      "type": "string",
+                      "enum": [
+                        "laundry",
+                        "shoe-care",
+                        "car-wash",
+                        "home-cleaning"
+                      ]
+                    },
+                    "slug": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9-]{3,100}$"
+                    },
+                    "phone": {
+                      "type": "string"
+                    },
+                    "address": {
+                      "type": "string"
+                    },
+                    "city": {
+                      "type": "string"
+                    },
+                    "logoUrl": {
+                      "type": "string",
+                      "format": "uri",
+                      "nullable": true
+                    },
+                    "plan": {
+                      "type": "string",
+                      "enum": [
+                        "free",
+                        "business"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "category",
+                    "slug",
+                    "phone",
+                    "address",
+                    "city",
+                    "logoUrl",
+                    "plan",
+                    "createdAt"
+                  ],
+                  "additionalProperties": true
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "owner",
+                    "staff"
+                  ]
+                }
+              },
+              "required": [
+                "business",
+                "role"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "user",
+          "memberships"
+        ],
+        "additionalProperties": true
+      },
+      "BusinessRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "laundry",
+              "shoe-care",
+              "car-wash",
+              "home-cleaning"
+            ]
+          },
+          "phone": {
+            "type": "string",
+            "pattern": "^\\+?[0-9][0-9\\s()-]{7,19}$"
+          },
+          "address": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 250
+          },
+          "city": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "logoUrl": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 500,
+            "nullable": true
+          }
+        },
+        "required": [
+          "name",
+          "category",
+          "phone",
+          "address",
+          "city"
+        ],
+        "additionalProperties": true
+      },
+      "BusinessUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "phone": {
+            "type": "string",
+            "pattern": "^\\+?[0-9][0-9\\s()-]{7,19}$"
+          },
+          "address": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 250
+          },
+          "city": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "logoUrl": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 500,
+            "nullable": true
+          }
+        },
+        "additionalProperties": true
+      },
+      "Business": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "laundry",
+              "shoe-care",
+              "car-wash",
+              "home-cleaning"
+            ]
+          },
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{3,100}$"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "logoUrl": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "plan": {
+            "type": "string",
+            "enum": [
+              "free",
+              "business"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "category",
+          "slug",
+          "phone",
+          "address",
+          "city",
+          "logoUrl",
+          "plan",
+          "createdAt"
+        ],
+        "additionalProperties": true
+      },
+      "Membership": {
+        "type": "object",
+        "properties": {
+          "business": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "category": {
+                "type": "string",
+                "enum": [
+                  "laundry",
+                  "shoe-care",
+                  "car-wash",
+                  "home-cleaning"
+                ]
+              },
+              "slug": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{3,100}$"
+              },
+              "phone": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              },
+              "city": {
+                "type": "string"
+              },
+              "logoUrl": {
+                "type": "string",
+                "format": "uri",
+                "nullable": true
+              },
+              "plan": {
+                "type": "string",
+                "enum": [
+                  "free",
+                  "business"
+                ]
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "category",
+              "slug",
+              "phone",
+              "address",
+              "city",
+              "logoUrl",
+              "plan",
+              "createdAt"
+            ],
+            "additionalProperties": true
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "staff"
+            ]
+          }
+        },
+        "required": [
+          "business",
+          "role"
+        ],
+        "additionalProperties": true
+      },
+      "ServiceRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "item",
+              "vehicle",
+              "visit"
+            ]
+          },
+          "price": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 100000000
+          }
+        },
+        "required": [
+          "name",
+          "unit",
+          "price"
+        ],
+        "additionalProperties": true
+      },
+      "ServiceUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "item",
+              "vehicle",
+              "visit"
+            ]
+          },
+          "price": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 100000000
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": true
+      },
+      "Service": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "businessId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "item",
+              "vehicle",
+              "visit"
+            ]
+          },
+          "price": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "businessId",
+          "name",
+          "unit",
+          "price",
+          "active"
+        ],
+        "additionalProperties": true
+      },
+      "OrderRequest": {
+        "type": "object",
+        "properties": {
+          "customerName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "customerPhone": {
+            "type": "string",
+            "pattern": "^\\+?[0-9][0-9\\s()-]{7,19}$",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "serviceId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "quantity": {
+                  "type": "number",
+                  "exclusiveMinimum": true,
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              },
+              "required": [
+                "serviceId",
+                "quantity"
+              ],
+              "additionalProperties": true
+            },
+            "minItems": 1,
+            "maxItems": 30
+          },
+          "paidAmount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "default": 0
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "default": ""
+          },
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "customerName",
+          "items",
+          "clientRequestId"
+        ],
+        "additionalProperties": true
+      },
+      "Order": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "businessId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "customerPhone": {
+            "type": "string",
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "pos",
+              "online"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "received",
+              "processing",
+              "ready",
+              "completed",
+              "cancelled"
+            ]
+          },
+          "paymentStatus": {
+            "type": "string",
+            "enum": [
+              "unpaid",
+              "partial",
+              "paid"
+            ]
+          },
+          "paidAmount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "serviceId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "kg",
+                    "item",
+                    "vehicle",
+                    "visit"
+                  ]
+                },
+                "quantity": {
+                  "type": "number"
+                },
+                "unitPrice": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "subtotal": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "serviceId",
+                "name",
+                "unit",
+                "quantity",
+                "unitPrice",
+                "subtotal"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "note": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "businessId",
+          "code",
+          "customerName",
+          "customerPhone",
+          "source",
+          "status",
+          "paymentStatus",
+          "paidAmount",
+          "total",
+          "items",
+          "note",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": true
+      },
+      "StatusUpdate": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "received",
+              "processing",
+              "ready",
+              "completed",
+              "cancelled"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": true
+      },
+      "PaymentUpdate": {
+        "type": "object",
+        "properties": {
+          "paidAmount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000
+          }
+        },
+        "required": [
+          "paidAmount"
+        ],
+        "additionalProperties": true
+      },
+      "Summary": {
+        "type": "object",
+        "properties": {
+          "orderCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "activeCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "onlineCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "todayCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "todayOrderValue": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "readyCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "orderCount",
+          "activeCount",
+          "onlineCount",
+          "todayCount",
+          "todayOrderValue",
+          "readyCount"
+        ],
+        "additionalProperties": true
+      },
+      "TeamMember": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "staff"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "role"
+        ],
+        "additionalProperties": true
+      },
+      "InviteRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": true
+      },
+      "Invite": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "code",
+          "expiresAt"
+        ],
+        "additionalProperties": true
+      },
+      "JoinRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "additionalProperties": true
+      },
+      "PublicProfile": {
+        "type": "object",
+        "properties": {
+          "business": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "category": {
+                "type": "string",
+                "enum": [
+                  "laundry",
+                  "shoe-care",
+                  "car-wash",
+                  "home-cleaning"
+                ]
+              },
+              "slug": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{3,100}$"
+              },
+              "phone": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              },
+              "city": {
+                "type": "string"
+              },
+              "logoUrl": {
+                "type": "string",
+                "format": "uri",
+                "nullable": true
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "category",
+              "slug",
+              "phone",
+              "address",
+              "city",
+              "logoUrl"
+            ],
+            "additionalProperties": true
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "businessId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "kg",
+                    "item",
+                    "vehicle",
+                    "visit"
+                  ]
+                },
+                "price": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "active": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "businessId",
+                "name",
+                "unit",
+                "price",
+                "active"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "business",
+          "services"
+        ],
+        "additionalProperties": true
+      },
+      "PublicOrderRequest": {
+        "type": "object",
+        "properties": {
+          "customerName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "customerPhone": {
+            "type": "string",
+            "pattern": "^\\+?[0-9][0-9\\s()-]{7,19}$"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "serviceId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "quantity": {
+                  "type": "number",
+                  "exclusiveMinimum": true,
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              },
+              "required": [
+                "serviceId",
+                "quantity"
+              ],
+              "additionalProperties": true
+            },
+            "minItems": 1,
+            "maxItems": 30
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "default": ""
+          },
+          "clientRequestId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "customerName",
+          "customerPhone",
+          "items",
+          "clientRequestId"
+        ],
+        "additionalProperties": true
+      },
+      "PublicOrder": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "received",
+              "processing",
+              "ready",
+              "completed",
+              "cancelled"
+            ]
+          },
+          "trackingToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "total",
+          "status",
+          "trackingToken"
+        ],
+        "additionalProperties": true
+      },
+      "Tracking": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "received",
+              "processing",
+              "ready",
+              "completed",
+              "cancelled"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "paymentStatus": {
+            "type": "string",
+            "enum": [
+              "unpaid",
+              "partial",
+              "paid"
+            ]
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "code",
+          "status",
+          "total",
+          "paymentStatus",
+          "businessName",
+          "updatedAt"
+        ],
+        "additionalProperties": true
+      }
+    }
+  }
+}

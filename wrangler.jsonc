@@ -1,0 +1,11 @@
+{
+  "name": "washloka-api",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-29",
+  "keep_vars": true,
+  "vars": {
+    "APP_ORIGINS": "https://business.washloka.com,http://localhost:8081,http://127.0.0.1:8081",
+    "PUBLIC_ORDERS_ENABLED": "false",
+    "DOCS_ENABLED": "true"
+  }
+}

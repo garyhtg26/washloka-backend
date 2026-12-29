@@ -1,0 +1,7 @@
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_your-key
+SUPABASE_SECRET_KEY=sb_secret_server-only-key
+APP_ORIGINS=https://business.washloka.com
+PUBLIC_ORDERS_ENABLED=false
+# Optional production read-only documentation; interactive Scalar is local development only.
+DOCS_ENABLED=false
